@@ -2,6 +2,9 @@ import { ChevronLeft, ChevronRight, Crosshair, FlaskConical, Moon, Play, RotateC
 import type { Level, LevelDef } from '../data/types';
 
 interface Props {
+  modes: string[];
+  mode: number;
+  onMode: (m: number) => void;
   levels: LevelDef[];
   level: Level;
   scenarioId: string;
@@ -34,6 +37,20 @@ export function TopBar(p: Props) {
         <span className="text-[15px] font-bold tracking-tight">RequestLab</span>
       </div>
 
+      <div className="flex rounded-lg border border-line bg-soft p-0.5" role="tablist" aria-label="Learning mode">
+        {p.modes.map((m, i) => (
+          <button
+            key={m}
+            role="tab"
+            aria-selected={i === p.mode}
+            onClick={() => p.onMode(i)}
+            className={`h-8 rounded-md px-3 text-[12.5px] font-semibold transition ${i === p.mode ? 'bg-panel text-accent shadow' : 'text-mute hover:text-ink'}`}
+          >
+            {m}
+          </button>
+        ))}
+      </div>
+
       <div className="flex items-center gap-2">
         <div className="flex rounded-lg border border-line bg-soft p-0.5">
           {p.levels.map((l) => (
@@ -49,7 +66,7 @@ export function TopBar(p: Props) {
             </button>
           ))}
         </div>
-        <div className="hidden leading-tight lg:block">
+        <div className="hidden leading-tight 2xl:block">
           <div className="text-[12px] font-semibold">{def.name}</div>
           <div className="text-[11px] text-mute">{def.question}</div>
         </div>

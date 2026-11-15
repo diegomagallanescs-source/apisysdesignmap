@@ -1,5 +1,6 @@
 import {
   Activity,
+  ArrowLeftRight,
   Bell,
   BookOpen,
   Box,
@@ -19,6 +20,10 @@ import {
   HardDrive,
   Inbox,
   KeyRound,
+  Link2,
+  MapPin,
+  Printer,
+  Waypoints,
   Laptop,
   Layers,
   LayoutGrid,
@@ -44,6 +49,11 @@ import {
 
 export const ICONS = {
   activity: Activity,
+  nat: ArrowLeftRight,
+  link: Link2,
+  pin: MapPin,
+  printer: Printer,
+  mesh: Waypoints,
   bell: Bell,
   book: BookOpen,
   box: Box,

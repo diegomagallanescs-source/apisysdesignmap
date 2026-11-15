@@ -16,10 +16,10 @@ import { center, clip, type Rect } from '../lib/layout';
 import { edgeKey, tierOf, useSim } from '../sim';
 
 export type CompNode = Node<{ def: NodeDef }, 'comp'>;
-export type ZoneNodeT = Node<{ label: string; short: string; cat: Cat; depth: number; w: number; h: number }, 'zone'>;
-export type FlowEdgeT = Edge<{ exp: boolean }, 'flow'>;
+export type ZoneNodeT = Node<{ label: string; short: string; cat: Cat; depth: number; mark: boolean; w: number; h: number; clickable: boolean }, 'zone'>;
+export type FlowEdgeT = Edge<{ exp: boolean; assoc: boolean }, 'flow'>;
 
-const STATE_BADGE = { removed: 'Removed', warn: 'Misconfigured', down: 'Down', good: 'Healthy' } as const;
+const STATE_BADGE = { removed: 'Removed', warn: 'Problem', down: 'Down', good: 'OK', block: 'Blocked', allow: 'Allowed' } as const;
 
 /** A component card. Shows more detail the closer the camera gets. */
 export const MapNode = memo(function MapNode({ id, data }: NodeProps<CompNode>) {
@@ -35,6 +35,7 @@ export const MapNode = memo(function MapNode({ id, data }: NodeProps<CompNode>) 
   const cls = [
     'rl-node',
     `tier-${tier}`,
+    def.policy && 'is-policy',
     active && 'is-active',
     sim.visited.has(id) && 'is-visited',
     sim.selectedId === id && 'is-selected',
@@ -64,7 +65,7 @@ export const MapNode = memo(function MapNode({ id, data }: NodeProps<CompNode>) 
       </div>
       {state && (
         <div className={`rl-badge b-${state}`}>
-          {state === 'good' ? <Check size={10} /> : state === 'removed' ? <X size={10} /> : <AlertTriangle size={10} />}
+          {state === 'good' || state === 'allow' ? <Check size={10} /> : state === 'removed' || state === 'block' ? <X size={10} /> : <AlertTriangle size={10} />}
           {STATE_BADGE[state]}
         </div>
       )}
@@ -73,23 +74,29 @@ export const MapNode = memo(function MapNode({ id, data }: NodeProps<CompNode>) 
           <FlaskConical size={11} />
         </div>
       )}
+      {def.policy && tier > 0 && <div className="rl-policy-tag">{def.editor ? 'editable policy' : 'config'}</div>}
       {sim.visited.has(id) && !active && <div className="rl-dot" />}
     </div>
   );
 });
 
 /** A tinted region grouping components (network, data center, rack, VM…). */
-export const ZoneNode = memo(function ZoneNode({ data }: NodeProps<ZoneNodeT>) {
+export const ZoneNode = memo(function ZoneNode({ id, data }: NodeProps<ZoneNodeT>) {
+  const picked = useSim().selectedId === id;
   // Far out, top-level zones get a watermark sized to stay readable on screen.
   const mark = useStore((s) => {
     const z = s.transform[2];
     if (z >= 0.42) return 0;
-    if (data.depth > 0) return -1;
+    if (!data.mark) return -1;
     return Math.round(Math.min(15 / z, data.w / (data.short.length * 0.68), data.h * 0.45));
   });
   return (
-    <div className="rl-zone" style={{ ['--c' as string]: CAT_COLOR[data.cat] }}>
-      {mark === 0 && <div className="rl-zone-label">{data.label}</div>}
+    <div className={`rl-zone ${picked ? 'is-picked' : ''}`} style={{ ['--c' as string]: CAT_COLOR[data.cat] }}>
+      {mark === 0 && (
+        <div className={`rl-zone-label ${data.clickable ? 'clickable' : ''}`} title={data.clickable ? 'Click for details' : undefined}>
+          {data.label}
+        </div>
+      )}
       {mark > 0 && (
         <div className="rl-zone-mark" style={{ fontSize: mark }}>
           {data.short}
@@ -111,6 +118,7 @@ export const FlowEdge = memo(function FlowEdge({ id, source, target, data }: Edg
   const cls = [
     'rl-edge',
     data?.exp && 'exp',
+    data?.assoc && 'assoc',
     sim.visitedEdges.has(id) && 'visited',
     active && 'active',
     active && sim.from === target && 'rev',

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   ArrowLeftRight,
+  Ban,
   ChevronRight,
   Cloud,
   Eye,
@@ -18,12 +19,28 @@ import {
 } from 'lucide-react';
 import { variantAt } from '../data';
 import { ICONS } from '../data/icons';
-import { CAT_COLOR, type Experiment, type Level, type LevelDef, type Metric, type NodeDef, type Scenario, type Step, type Variant } from '../data/types';
+import {
+  CAT_COLOR,
+  type Experiment,
+  type Insight,
+  type Level,
+  type LevelDef,
+  type Metric,
+  type NetCfg,
+  type NodeDef,
+  type Pack,
+  type Scenario,
+  type Step,
+  type Variant,
+  type ZoneInfo,
+} from '../data/types';
 import { LayerStack } from './MapParts';
+import { Facts, InsightCard, Knobs, LogView, RouteEditor, RuleEditor, TableView } from './NetWidgets';
 
 interface Props {
   open: boolean;
   onToggle: () => void;
+  pack: Pack;
   level: Level;
   levelDef: LevelDef;
   scenario: Scenario;
@@ -32,11 +49,18 @@ interface Props {
   total: number;
   /** node being described: the selected one, else the active step's */
   node?: NodeDef;
-  /** true when the user clicked a component other than the active one */
+  /** a selected zone (subnet, VNet…) */
+  zone?: ZoneInfo;
+  /** true when the user clicked something other than the active component */
   browsing: boolean;
   experiments: Experiment[];
+  hasExperiments: boolean;
   activeExp?: Experiment;
   activeVariant?: Variant;
+  cfg: NetCfg;
+  insight?: Insight;
+  onCfg: (c: NetCfg, restart?: boolean) => void;
+  onResetCfg: () => void;
   onVariant: (expId: string, key: string) => void;
   onExitExp: () => void;
   onStart: () => void;
@@ -100,10 +124,12 @@ export function InfoPanel(p: Props) {
     );
   }
 
-  const { node, step } = p;
+  const { node, step, zone, cfg } = p;
   const Icon = node ? ICONS[node.icon] : undefined;
   const showStep = step && !p.browsing;
   const atEnd = p.idx === p.total - 1;
+  const knobs = p.activeExp ? undefined : p.scenario.knobs;
+  const editor = node?.editor && !p.activeExp ? node.editor : undefined;
 
   return (
     <aside className="absolute bottom-3 right-3 top-3 z-10 flex w-[384px] max-w-[calc(100vw-24px)] flex-col overflow-hidden rounded-2xl border border-line bg-panel/95 shadow-2xl backdrop-blur">
@@ -122,9 +148,16 @@ export function InfoPanel(p: Props) {
               <div className="truncate text-[11.5px] text-mute">{node.sub}</div>
             </div>
           </>
+        ) : zone ? (
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[14px] font-bold">{zone.title}</div>
+            <div className="truncate text-[11.5px] text-mute">{zone.sub}</div>
+          </div>
         ) : (
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-accent">Level {p.level}</div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-accent">
+              {p.pack.label} · Level {p.level}
+            </div>
             <div className="truncate text-[14px] font-bold">{p.levelDef.name}</div>
           </div>
         )}
@@ -162,7 +195,7 @@ export function InfoPanel(p: Props) {
         )}
 
         {/* level overview before starting */}
-        {!step && !node && (
+        {!step && !node && !zone && (
           <div className="space-y-4">
             <div>
               <div className="text-[18px] font-bold leading-tight">{p.levelDef.question}</div>
@@ -173,7 +206,7 @@ export function InfoPanel(p: Props) {
               <div className="mt-0.5 text-[13.5px] font-semibold">{p.scenario.name}</div>
               <p className="mt-1 text-[12.5px] leading-relaxed text-mute">{p.scenario.blurb}</p>
               <button onClick={p.onStart} className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-lg bg-accent px-3.5 text-[13px] font-semibold text-white hover:opacity-90">
-                <Play size={14} /> Start the request
+                <Play size={14} /> Start
               </button>
             </div>
             <div>
@@ -187,8 +220,8 @@ export function InfoPanel(p: Props) {
               </div>
             </div>
             <p className="text-[12px] leading-relaxed text-mute">
-              Drag to pan, scroll to zoom, click any component to inspect it. Use <b>Next</b> (or the → key) to follow the request.
-              {p.level >= 3 && ' Components with a purple flask offer configuration experiments.'}
+              Drag to pan, scroll to zoom, click any component to inspect it. Use <b>Next</b> (or the → key) to follow the packet.
+              {p.hasExperiments && ' Components with a purple flask offer configuration experiments.'}
             </p>
           </div>
         )}
@@ -205,6 +238,8 @@ export function InfoPanel(p: Props) {
             <Sec icon={Radio} title="What is happening">
               {step.what}
             </Sec>
+            {step.facts && <Facts items={step.facts} />}
+            {step.table && <TableView table={step.table} />}
             {step.layers && (
               <div>
                 <div className="mb-1 text-[10.5px] font-bold uppercase tracking-wider text-mute">On the wire · green = encrypted (simulated)</div>
@@ -212,6 +247,7 @@ export function InfoPanel(p: Props) {
               </div>
             )}
             {step.metrics && <Metrics items={step.metrics} />}
+            {step.log && <LogView lines={step.log} />}
             {step.more && (
               <>
                 <button onClick={() => setMore((m) => !m)} className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-accent hover:underline">
@@ -222,7 +258,7 @@ export function InfoPanel(p: Props) {
             )}
             <div className="flex items-center gap-2 pt-0.5">
               {atEnd ? (
-                <span className="text-[12px] text-mute">End of this run. Restart, pick another scenario, or try the next level.</span>
+                <span className="text-[12px] text-mute">End of this run. Restart, change the configuration, or pick another scenario.</span>
               ) : (
                 <button onClick={p.onNext} className="inline-flex h-8 items-center gap-1 rounded-lg bg-accent px-3 text-[12.5px] font-semibold text-white hover:opacity-90">
                   Next <ChevronRight size={14} />
@@ -232,23 +268,61 @@ export function InfoPanel(p: Props) {
           </div>
         )}
 
+        {/* rule / route editor of the active or selected policy object */}
+        {node && editor === 'rt' && <RouteEditor title={`${node.label} · user-defined routes`} routes={cfg.rt[node.id] ?? []} onChange={(r) => p.onCfg({ ...cfg, rt: { ...cfg.rt, [node.id]: r } })} />}
+        {node && (editor === 'nsg' || editor === 'fw') && (
+          <RuleEditor
+            title={`${node.label} · rules`}
+            fw={editor === 'fw'}
+            rules={cfg.nsg[node.id] ?? []}
+            hit={showStep ? step.hit : undefined}
+            onChange={(r) => p.onCfg({ ...cfg, nsg: { ...cfg.nsg, [node.id]: r } })}
+          />
+        )}
+
+        {/* scenario switches */}
+        {knobs && knobs.length > 0 && !p.browsing && <Knobs knobs={knobs} cfg={cfg} onCfg={p.onCfg} onReset={p.onResetCfg} />}
+
+        {/* production analysis, once the run has reached its outcome */}
+        {p.insight && showStep && atEnd && <InsightCard insight={p.insight} />}
+
+        {/* selected zone (VNet, subnet…) */}
+        {zone && (
+          <div className="space-y-3">
+            <div className="text-[13px] leading-relaxed">{zone.about}</div>
+            <Facts items={zone.facts} />
+          </div>
+        )}
+
         {/* component reference */}
         {node && (
           <div className={`space-y-3 ${showStep ? 'border-t border-line pt-4' : ''}`}>
             {showStep && <div className="text-[10.5px] font-bold uppercase tracking-wider text-mute">About this component</div>}
-            <Sec icon={HelpCircle} title="Why it is necessary">
+            <Sec icon={HelpCircle} title={p.pack.whyTitle}>
               {p.level === 1 && node.plain ? node.plain : node.why}
             </Sec>
-            <Sec icon={ArrowLeftRight} title="Data in → out">
-              <div>
-                <span className="text-mute">In: </span>
-                {node.dataIn}
+            {node.not && (
+              <Sec icon={Ban} title="What it does not do">
+                {node.not}
+              </Sec>
+            )}
+            {node.facts && (
+              <div className="pl-[25px]">
+                <Facts items={node.facts} />
               </div>
-              <div>
-                <span className="text-mute">Out: </span>
-                {node.dataOut}
-              </div>
-            </Sec>
+            )}
+            {(node.dataIn || node.dataOut) && (
+              <Sec icon={ArrowLeftRight} title="Data in → out">
+                <div>
+                  <span className="text-mute">In: </span>
+                  {node.dataIn}
+                </div>
+                <div>
+                  <span className="text-mute">Out: </span>
+                  {node.dataOut}
+                </div>
+              </Sec>
+            )}
             <div className="flex flex-wrap gap-1.5 pl-[25px]">
               {node.protocols.map((t) => (
                 <span key={t} className="mono rounded-md bg-soft px-1.5 py-0.5 text-[11px] text-ink">
@@ -256,18 +330,22 @@ export function InfoPanel(p: Props) {
                 </span>
               ))}
             </div>
-            <Sec icon={Cloud} title="Azure equivalent">
-              {node.azure}
-            </Sec>
-            <Sec icon={ShieldHalf} title="Security considerations">
-              {node.security}
-            </Sec>
-            {p.level >= 4 && node.soc && (
+            {node.azure && (
+              <Sec icon={Cloud} title="Azure equivalent">
+                {node.azure}
+              </Sec>
+            )}
+            {node.security && (
+              <Sec icon={ShieldHalf} title="Security considerations">
+                {node.security}
+              </Sec>
+            )}
+            {p.level >= p.pack.socFrom && node.soc && (
               <Sec icon={Eye} title="What a SOC analyst watches">
                 {node.soc}
               </Sec>
             )}
-            {node.deep && p.level >= 2 && !showStep && (
+            {node.deep && (p.level >= 2 || p.pack.id !== 'request') && !showStep && (
               <>
                 <button onClick={() => setMore((m) => !m)} className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-accent hover:underline">
                   <Info size={13} /> {more ? 'Hide detail' : 'More detail'}
@@ -280,7 +358,7 @@ export function InfoPanel(p: Props) {
             {p.experiments.map((e) => (
               <div key={e.id} className="rounded-xl border border-line bg-soft p-3">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-300">
-                  <FlaskConical size={13} /> {p.level >= 5 && e.variants.some((v) => v.kind === 'alt') ? 'Design decision' : 'Experiment'}
+                  <FlaskConical size={13} /> {e.variants.some((v) => v.kind === 'alt' && variantAt(e, v, p.level)) ? 'Design decision' : 'Experiment'}
                 </div>
                 <div className="mt-0.5 text-[13px] font-semibold">{e.title}</div>
                 <div className="mt-2 flex flex-wrap gap-1.5">

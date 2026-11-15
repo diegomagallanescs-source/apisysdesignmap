@@ -470,3 +470,74 @@ body {
   background: var(--line);
   border-radius: 8px;
 }
+
+/* ---------- Network Mode additions ---------- */
+.rl-node.is-policy {
+  border-style: dashed;
+  border-radius: 36px;
+  background: color-mix(in srgb, var(--c) 7%, var(--node));
+}
+.rl-policy-tag {
+  position: absolute;
+  top: -8px;
+  right: 16px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--c);
+  background: var(--node);
+  border: 1px solid color-mix(in srgb, var(--c) 50%, transparent);
+}
+.b-block {
+  background: #dc2626;
+}
+.b-allow {
+  background: #059669;
+}
+.rl-node.st-block {
+  border-color: #ef4444;
+  border-style: solid;
+  box-shadow: 0 0 0 4px rgb(239 68 68 / 0.28), 0 0 34px rgb(239 68 68 / 0.35);
+}
+.rl-node.st-allow {
+  border-color: #10b981;
+  box-shadow: 0 0 0 3px rgb(16 185 129 / 0.18);
+}
+.rl-zone-label.clickable {
+  pointer-events: auto;
+  cursor: pointer;
+  right: auto;
+  padding: 2px 8px;
+  margin: -2px -8px;
+  border-radius: 99px;
+}
+.rl-zone-label.clickable:hover {
+  background: color-mix(in srgb, var(--c) 18%, transparent);
+}
+.rl-zone.is-picked {
+  border-style: solid;
+  border-color: var(--c);
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+}
+.rl-edge.assoc {
+  stroke-width: 1.5;
+  stroke-dasharray: 2 6;
+  opacity: 0.8;
+}
+.rl-in {
+  height: 24px;
+  min-width: 0;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  padding: 0 5px;
+  font: 11px 'Cascadia Code', ui-monospace, Consolas, monospace;
+  outline: none;
+}
+.rl-in:focus {
+  border-color: var(--accent);
+}

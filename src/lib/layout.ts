@@ -20,6 +20,8 @@ export interface ZoneBox {
   id: string;
   label: string;
   short: string;
+  /** show the short name as a watermark when zoomed far out */
+  mark: boolean;
   cat: Cat;
   rect: Rect;
   depth: number;
@@ -80,7 +82,9 @@ export function computeLayout(level: Level, allNodes: NodeDef[], allZones: ZoneD
     const y2 = Math.max(...members.map((m) => m.y + m.h)) + PAD;
     const rect = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
     boxes.set(z.id, rect);
-    out.push({ id: z.id, label: z.labels?.[level] ?? z.label, short: z.short ?? z.label, cat: z.cat, rect, depth });
+    const parent = parentOf(z.parent);
+    const mark = z.short !== '' && (depth === 0 || (depth === 1 && byId.get(parent!)?.short === ''));
+    out.push({ id: z.id, label: z.labels?.[level] ?? z.label, short: z.short ?? z.label, mark, cat: z.cat, rect, depth });
   }
   out.sort((a, b) => a.depth - b.depth);
   return { nodes, rects, zones: out };

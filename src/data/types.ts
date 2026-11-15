@@ -44,11 +44,19 @@ export interface NodeDef {
   /** plain-English version of "why", used at Level 1 */
   plain?: string;
   why: string;
-  dataIn: string;
-  dataOut: string;
+  /** what the component does NOT do (Network Mode) */
+  not?: string;
+  /** fixed properties such as addresses, shown as a small table */
+  facts?: [string, string][];
+  dataIn?: string;
+  dataOut?: string;
   protocols: string[];
-  azure: string;
-  security: string;
+  azure?: string;
+  security?: string;
+  /** a configuration or policy object that influences traffic without being a hop */
+  policy?: boolean;
+  /** this component has an editable rule set in the info panel */
+  editor?: 'nsg' | 'fw' | 'rt';
   /** what a SOC analyst watches here (Level 4+) */
   soc?: string;
   /** extra detail behind the info icon */
@@ -67,7 +75,7 @@ export interface ZoneDef {
 }
 
 export type Tone = 'req' | 'res' | 'err' | 'async' | 'auth';
-export type NodeState = 'removed' | 'warn' | 'down' | 'good';
+export type NodeState = 'removed' | 'warn' | 'down' | 'good' | 'block' | 'allow';
 
 /** One layer of encapsulation, outermost first. */
 export interface Layer {
@@ -80,6 +88,14 @@ export interface Metric {
   label: string;
   value: string;
   tone?: 'good' | 'bad' | 'warn';
+}
+
+/** A small evaluation table (NSG rules, routes, ARP cache…) with the deciding row marked. */
+export interface StepTable {
+  title: string;
+  cols: string[];
+  rows: { cells: string[]; mark?: 'allow' | 'deny' | 'pick'; dim?: boolean }[];
+  note?: string;
 }
 
 export interface Step {
@@ -101,6 +117,68 @@ export interface Step {
   /** node states that apply from this step on */
   states?: Record<string, NodeState>;
   metrics?: Metric[];
+  /** key/value details such as the 5-tuple */
+  facts?: [string, string][];
+  table?: StepTable;
+  /** synthetic log lines */
+  log?: string[];
+  /** id of the rule that decided this step (highlighted in the rule editor) */
+  hit?: string;
+}
+
+// ---------- Network Mode: editable configuration ----------
+export interface NsgRule {
+  id: string;
+  name: string;
+  priority: number;
+  dir: 'In' | 'Out';
+  src: string;
+  dst: string;
+  proto: 'Any' | 'TCP' | 'UDP';
+  port: string;
+  action: 'Allow' | 'Deny';
+}
+
+export type Hop = 'VnetLocal' | 'VNetPeering' | 'VirtualAppliance' | 'Internet' | 'None';
+
+export interface RouteRow {
+  id: string;
+  prefix: string;
+  hop: Hop;
+  ip?: string;
+}
+
+/** Everything the user can change in Network Mode. Keys of nsg / rt are node ids. */
+export interface NetCfg {
+  nsg: Record<string, NsgRule[]>;
+  rt: Record<string, RouteRow[]>;
+  opts: Record<string, string>;
+}
+
+export const EMPTY_CFG: NetCfg = { nsg: {}, rt: {}, opts: {} };
+
+/** A one-click configuration switch shown in the info panel. */
+export interface Knob {
+  key: string;
+  label: string;
+  options: { value: string; label: string; kind?: Variant['kind']; apply?: (c: NetCfg) => NetCfg }[];
+}
+
+/** Troubleshooting and architecture notes for a production scenario. */
+export interface Insight {
+  expected: string;
+  actual: string;
+  cause: string;
+  symptoms: string;
+  troubleshoot: string;
+  soc: string;
+  tradeoffs: string;
+  log?: string[];
+}
+
+export interface Built {
+  steps: Step[];
+  insight?: Insight;
 }
 
 export interface Scenario {
@@ -109,6 +187,32 @@ export interface Scenario {
   blurb: string;
   steps: Step[];
   states?: Record<string, NodeState>;
+  /** starting configuration for this scenario */
+  cfg?: () => NetCfg;
+  /** recompute the steps from the current configuration */
+  build?: (cfg: NetCfg) => Built;
+  knobs?: Knob[];
+}
+
+export interface ZoneInfo {
+  title: string;
+  sub?: string;
+  about: string;
+  facts: [string, string][];
+}
+
+/** One learning mode: its own map, levels and experiments. */
+export interface Pack {
+  id: string;
+  label: string;
+  nodes: NodeDef[];
+  zones: ZoneDef[];
+  levels: LevelDef[];
+  experiments: Experiment[];
+  /** level from which SOC notes are shown */
+  socFrom: number;
+  whyTitle: string;
+  zoneInfo?: (zone: string, level: Level, cfg: NetCfg) => ZoneInfo | undefined;
 }
 
 export interface LevelDef {
@@ -120,6 +224,10 @@ export interface LevelDef {
   scenarios: Scenario[];
   /** structural links that no scenario at this level walks across */
   extraEdges?: [string, string][];
+  /** draw only extraEdges / assocEdges; do not derive links from scenario steps */
+  explicitEdges?: boolean;
+  /** dotted "is associated with" links for policy objects */
+  assocEdges?: [string, string][];
 }
 
 export interface Variant {
