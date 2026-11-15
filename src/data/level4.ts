@@ -1,0 +1,187 @@
+import { st, type LevelDef } from './types';
+
+/** Links that exist at Levels 4–5 but that no scenario there walks hop by hop. */
+export const BASE_EDGES: [string, string][] = [
+  ['client', 'osstack'],
+  ['osstack', 'switch'],
+  ['switch', 'router'],
+  ['router', 'isp'],
+  ['isp', 'internet'],
+  ['isp', 'dns'],
+  ['dns', 'dnsroot'],
+  ['dns', 'dnstld'],
+  ['dns', 'dnsauth'],
+  ['internet', 'ddos'],
+  ['ddos', 'cdn'],
+  ['cdn', 'waf'],
+  ['waf', 'firewall'],
+  ['firewall', 'lb'],
+  ['lb', 'apigw'],
+  ['apigw', 'nsg'],
+  ['nsg', 'tor'],
+  ['tor', 'nic'],
+  ['nic', 'hypervisor'],
+  ['hypervisor', 'kestrel'],
+  ['kestrel', 'middleware'],
+  ['middleware', 'controller'],
+  ['controller', 'service'],
+  ['service', 'redis'],
+  ['service', 'pe'],
+  ['pe', 'sql'],
+  ['service', 'nosql'],
+  ['service', 'queue'],
+  ['queue', 'worker'],
+  ['queue', 'worker2'],
+  ['queue', 'dlq'],
+  ['worker', 'sql'],
+  ['monitor', 'sentinel'],
+];
+
+export const LEVEL_4: LevelDef = {
+  level: 4,
+  name: 'Security & Production Best Practices',
+  question: 'How should it be configured?',
+  intro:
+    'The same system with its defences in place. See identity as a separate flow, watch a token being checked at several layers, and learn what a SOC analyst looks at on each component. Experiments now have three settings: without, misconfigured and well-configured.',
+  topics: ['DDoS protection', 'WAF', 'Azure Firewall', 'Network Security Groups', 'Private endpoints', 'Rate limiting', 'Zero Trust', 'Microsoft Entra ID', 'OAuth 2.0 / OpenID Connect', 'JWT validation and expiry', 'AuthN vs AuthZ', 'RBAC and resource-level checks', 'Managed identities', 'Distributed tracing', 'SOC monitoring'],
+  extraEdges: BASE_EDGES,
+  scenarios: [
+    {
+      id: 'signin',
+      name: '1 · Sign in with Entra ID (OAuth 2.0 / OpenID Connect)',
+      blurb: 'Identity is its own conversation, between the browser and the identity provider. The shop’s API is not involved at all.',
+      steps: [
+        st('client', 'Not signed in yet', 'The web app has no tokens. It starts the authorization code flow with PKCE: it invents a random secret (code_verifier), keeps it, and sends only its hash (code_challenge) along as it redirects the browser to Entra ID.', {
+          packet: 'GET /authorize?…&code_challenge=…',
+          tone: 'auth',
+        }),
+        st('entra', 'Entra ID authenticates the user', 'Ana types her password on Microsoft’s page, not the shop’s. The application never sees it. Entra ID asks for a second factor and evaluates Conditional Access: is the device compliant, is the location plausible, is the sign-in risky?', {
+          packet: 'password + MFA ✓',
+          tone: 'auth',
+          more: 'This is authentication: proving who the user is. Centralising it means one place for MFA, lockout and risk policies instead of one implementation per application.',
+        }),
+        st('client', 'Back with a one-time code', 'Entra ID redirects the browser to https://shop.example.com/callback?code=… The code is valid for a few minutes, usable once, and worthless without the code_verifier that never left the browser.', { packet: '302 → /callback?code=…', tone: 'auth' }),
+        st('entra', 'Exchange the code for tokens', 'The app posts the code together with the code_verifier to the token endpoint. Entra ID hashes the verifier, compares it with the challenge from step 1, and issues tokens.', {
+          packet: 'POST /token  code + code_verifier',
+          tone: 'auth',
+          more: 'PKCE closes a gap: if someone intercepts the redirect and steals the code, they still cannot redeem it, because they do not have the verifier.',
+        }),
+        st('client', 'Three tokens', 'ID token: tells the client app who signed in (OpenID Connect). Access token: a JWT the client will send to the API; it names the API as audience and lists the granted scopes. Refresh token: lets the app get new access tokens without asking Ana to sign in again.', {
+          packet: 'id_token · access_token · refresh_token',
+          tone: 'auth',
+          metrics: [
+            { label: 'Access token lifetime', value: '≈ 60 min' },
+            { label: 'Refresh token lifetime', value: 'Days (revocable)' },
+          ],
+        }),
+        st('client', 'Inside a JWT', 'Three base64url parts: header.payload.signature. The payload carries claims such as iss (who issued it), aud (which API it is for), sub/oid (the user), scp and roles (permissions), exp (expiry). It is signed with Entra ID’s private key. It is not encrypted: anyone holding it can read it, nobody can change it without breaking the signature.', {
+          packet: 'eyJhbGciOi… . eyJhdWQiOi… . sig',
+          tone: 'auth',
+          zoom: 1.3,
+          more: '{ "iss": "https://login.microsoftonline.com/{tenant}/v2.0", "aud": "api://orders", "oid": "ana-object-id", "scp": "Orders.Read", "roles": ["Customer"], "exp": 1790003600 }  (simulated)',
+        }),
+      ],
+    },
+    {
+      id: 'secure',
+      name: '2 · A secured API request, layer by layer',
+      blurb: 'GET /api/orders/42 with a bearer token. Every layer checks something different, and none of them trusts the layer before it.',
+      steps: [
+        st('client', 'Request with a bearer token', 'The app adds the access token to the request: Authorization: Bearer eyJ… The request crosses the home network and the internet as in Level 3.', { packet: 'GET /api/orders/42 + Bearer', zoom: 0.9 }),
+        st('ddos', 'DDoS protection', 'Traffic for the public IP is profiled continuously. Floods of SYN packets or amplified UDP would be scrubbed here, at a scale no single customer could afford. This ordinary request passes unnoticed.', { packet: 'traffic profile: normal', jump: true }),
+        st('cdn', 'Global edge: TLS ends here', 'Front Door terminates TLS, so from here on the HTTP request can be inspected. Static content would be served from cache.', { packet: 'TLS terminated' }),
+        st('waf', 'WAF inspects the HTTP request', 'Managed rules look for attack patterns in the URL, headers and body: SQL injection, cross-site scripting, path traversal, known bad bots. Nothing matches, so the request is allowed.', {
+          packet: 'OWASP rules: no match ✓',
+          more: 'A WAF can only inspect what it can read, which is why it sits behind TLS termination. It judges how a request looks, not whether the user is allowed to do it.',
+        }),
+        st('firewall', 'Azure Firewall', 'The network firewall allows only expected flows into the virtual network: HTTPS from the edge to the load balancer. It also controls and logs outbound traffic from your servers.', { packet: 'allow edge → LB : 443' }),
+        st('lb', 'Regional load balancer', 'Chooses a healthy instance.', { packet: '→ healthy instance' }),
+        st('apigw', 'Gateway: token check and rate limit', 'A validate-jwt policy rejects requests whose token is missing, expired, wrongly signed or meant for another API, before they cost any backend time. A rate-limit policy counts this caller: 37 of 100 calls this minute.', {
+          packet: 'JWT ✓ · rate 37/100',
+          tone: 'auth',
+          more: 'Rate limiting protects availability and limits abuse of stolen credentials. The key matters: per user or per subscription is fairer than per IP address, since many users can share one address behind NAT.',
+        }),
+        st('nsg', 'Network Security Group', 'The app subnet accepts connections only from the gateway subnet on port 8080. Everything else is denied by default. If another server in the network were compromised, it could not reach the app directly.', {
+          packet: 'allow gateway-subnet → app : 8080',
+          more: 'Zero Trust: never trust a request because of where it comes from. Verify explicitly, grant least privilege, and assume another layer has already been breached.',
+        }),
+        st('middleware', 'The API validates the token itself', 'The app does not rely on the gateway. Its JwtBearer middleware checks the signature against Entra ID’s public keys (downloaded once and cached), then issuer, audience and expiry. Validation is local: no call to Entra ID per request. The result is a ClaimsPrincipal: the request is authenticated.', {
+          packet: 'signature · iss · aud · exp ✓',
+          tone: 'auth',
+          jump: true,
+          zoom: 1.4,
+        }),
+        st('controller', 'Authorization: role and scope (RBAC)', 'The endpoint is marked [Authorize(Policy = "Orders.Read")]. The policy requires the scope Orders.Read or the role Customer in the token. Ana has both. This is role-based access control: coarse, and decided without looking at any data.', { packet: 'policy Orders.Read ✓', tone: 'auth', zoom: 1.4 }),
+        st('service', 'Authorization: this particular order', 'Roles cannot say whose order 42 is. The service loads the order and compares its CustomerId with the user ID from the token. Skipping this check is the most common API vulnerability: change the number in the URL and read someone else’s data.', {
+          packet: 'order.CustomerId == user.oid ✓',
+          tone: 'auth',
+          zoom: 1.4,
+          more: 'Known as BOLA (broken object level authorization) or IDOR. No WAF, gateway or firewall can catch it, because the request is perfectly well-formed.',
+        }),
+        st('pe', 'Managed identity and private endpoint', 'The app must authenticate to the database too. There is no password in configuration. The app asks the platform for a token for its own managed identity, and connects to the database’s private IP inside the virtual network. The database has no public endpoint.', {
+          packet: 'managed identity token → 10.0.3.5',
+          tone: 'auth',
+          more: 'Managed identities remove the most leaked kind of secret: connection strings in source code, pipelines and config files. The platform rotates the underlying credentials for you.',
+        }),
+        st('sql', 'The database authorizes the app', 'The database validates the app’s token and maps it to a database user that may only read and write the order tables. If the app were compromised, the attacker could not drop tables or read unrelated data.', { packet: 'db user: orders-api (least privilege)' }),
+        st('monitor', 'One trace across every hop', 'Each component recorded a span carrying the same trace ID, passed along in the traceparent header. Joined together they show where the time went.', {
+          packet: 'trace 4bf92f…',
+          jump: true,
+          metrics: [
+            { label: 'Edge + WAF', value: '3 ms' },
+            { label: 'Gateway', value: '4 ms' },
+            { label: 'API (own code)', value: '9 ms' },
+            { label: 'SQL query', value: '12 ms' },
+          ],
+        }),
+        st('sentinel', 'What the SOC saw', 'Logs from the WAF, firewall, Entra ID, gateway and application flow into the SIEM. For this request: a successful sign-in from a known device, no rule hits, normal volume. No alert. Most of security monitoring is establishing what normal looks like.', { packet: 'no alert' }),
+        st('client', 'Response', '200 OK with the order. Seven independent checks happened on the way, each answering a different question.', { packet: '200 OK', tone: 'res', jump: true, zoom: 0.9 }),
+      ],
+    },
+    {
+      id: 'attack',
+      name: '3 · An attack, and what each layer catches',
+      blurb: 'A SQL injection attempt followed by a flood of calls with a stolen key.',
+      steps: [
+        st('client', 'A crafted request', 'An attacker sends GET /api/orders?status=shipped’ OR ‘1’=’1 hoping the text ends up inside a SQL statement.', { packet: "?status=x' OR '1'='1", tone: 'err', zoom: 0.9 }),
+        st('ddos', 'Not a volume problem', 'A handful of requests is not a flood. DDoS protection has no reason to act.', { packet: 'volume: normal', tone: 'err', jump: true }),
+        st('cdn', 'TLS terminated', 'The edge decrypts the request so it can be inspected.', { packet: "?status=x' OR '1'='1", tone: 'err' }),
+        st('waf', 'Blocked by the WAF', 'The SQL injection rule group matches the query string. The WAF answers 403 and records rule ID, client IP and the matched text. The request never reaches your network.', { packet: '403 · rule 942100 SQLi', tone: 'err', states: { waf: 'good' } }),
+        st('sentinel', 'The SOC connects the dots', 'One block is noise. An analytics rule notices 300 WAF blocks from the same address in five minutes, plus failed sign-ins for several accounts from that address. It opens an incident. The analyst checks: did any request from this address succeed? Did any sign-in succeed afterwards? A playbook blocks the address at the edge.', {
+          packet: 'incident: probing from 203.0.113.99',
+          jump: true,
+          tone: 'err',
+        }),
+        st('sql', 'If the WAF had missed it', 'The application uses parameterised queries, so the payload would be compared as a plain string and match nothing. And the database user can only touch order tables. The WAF reduces noise and buys time; correct code is the actual fix.', { packet: 'WHERE Status = @status', jump: true }),
+        st('apigw', 'Next attempt: abuse a valid key', 'With a stolen subscription key the attacker sends 5 000 well-formed calls a minute to scrape data. The rate-limit policy cuts them off at 100 and answers 429 Too Many Requests with a Retry-After header.', {
+          packet: '429 Too Many Requests',
+          tone: 'err',
+          jump: true,
+          states: { apigw: 'good' },
+          metrics: [
+            { label: 'Attacker calls allowed', value: '100 / min' },
+            { label: 'Backend load added', value: '≈ none', tone: 'good' },
+          ],
+        }),
+      ],
+    },
+    {
+      id: 'expired',
+      name: '4 · Expired token → silent refresh',
+      blurb: 'An hour after sign-in, the access token runs out in the middle of a session.',
+      steps: [
+        st('client', 'A request with an old token', 'The access token was issued 61 minutes ago. The app sends it anyway.', { packet: 'GET /api/orders + Bearer (expired)', zoom: 0.9 }),
+        st('apigw', 'Rejected: 401', 'The gateway compares the exp claim with the current time and refuses the request with 401 and WWW-Authenticate: Bearer error="invalid_token". The backend is not bothered.', {
+          packet: '401 invalid_token',
+          tone: 'err',
+          jump: true,
+          more: 'Why not make tokens last a week? A JWT is validated offline, so it cannot easily be revoked once issued. Its expiry limits how long a stolen token is useful. Short lifetime plus refresh is the compromise between security and convenience.',
+        }),
+        st('client', 'The app reacts', 'The client library sees 401 and uses its refresh token in the background. The user notices nothing.', { packet: '401 → refresh', tone: 'err', jump: true }),
+        st('entra', 'Refresh at the identity provider', 'POST /token with grant_type=refresh_token. Entra ID checks things a self-contained JWT cannot: is the account still enabled, has the session been revoked, do Conditional Access rules still pass? Then it issues a new access token and a new refresh token.', { packet: 'refresh_token → new access_token', tone: 'auth' }),
+        st('client', 'Retry', 'The app repeats the original request with the new token.', { packet: 'GET /api/orders + Bearer (new)' }),
+        st('apigw', 'Accepted', 'Signature, issuer, audience and expiry are all valid. The request continues to the backend as in scenario 2.', { packet: 'JWT ✓', tone: 'res', jump: true }),
+      ],
+    },
+  ],
+};
