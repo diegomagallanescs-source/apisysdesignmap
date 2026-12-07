@@ -9,6 +9,7 @@ import { LEVEL_4 } from './level4';
 import { LEVEL_5 } from './level5';
 import { EXPERIMENTS_A } from './experiments';
 import { EXPERIMENTS_B } from './experiments2';
+import { lineRange } from '../components/Code';
 
 export { ZONES };
 export const NODES: NodeDef[] = [...NODES_1, ...NODES_2, ...NODES_3];
@@ -49,6 +50,17 @@ export function validate(pack: Pack): string[] {
         const used = [e.node, ...v.steps.map((s) => s.node), ...Object.keys(v.states ?? {}), ...v.steps.flatMap((s) => Object.keys(s.states ?? {}))];
         for (const id of used) if (!visible(id, l.level)) problems.push(`experiment ${e.id}/${v.key}: unknown node "${id}" at L${l.level}`);
       }
+  }
+  // every code pointer must find its lines, or the highlight silently disappears
+  if (pack.files) {
+    const source = new Map(pack.files.map((f) => [f.path, f.source]));
+    for (const l of LEVELS)
+      for (const sc of l.scenarios)
+        for (const s of sc.steps) {
+          if (s.code && !(source.has(s.code.file) && (!s.code.from || lineRange(source.get(s.code.file)!, s.code.from, s.code.to))))
+            problems.push(`L${l.level} ${sc.id} "${s.title}": code not found in ${s.code.file}`);
+        }
+    for (const n of NODES) if (n.file && !source.has(n.file)) problems.push(`node ${n.id}: missing file ${n.file}`);
   }
   return problems;
 }

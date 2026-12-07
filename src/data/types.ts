@@ -61,6 +61,25 @@ export interface NodeDef {
   soc?: string;
   /** extra detail behind the info icon */
   deep?: string;
+  /** sample source file this component lives in (API Flow) */
+  file?: string;
+}
+
+/** A sample source file shown in the code panel. */
+export interface CodeFile {
+  path: string;
+  source: string;
+  /** small tag in the file tree, e.g. "entry point" */
+  tag?: string;
+}
+
+/** Points at lines of a sample file by their text, so edits to the file do not shift the highlight. */
+export interface CodeRef {
+  file: string;
+  /** text found on the first highlighted line */
+  from?: string;
+  /** text found on the last highlighted line; defaults to `from` */
+  to?: string;
 }
 
 export interface ZoneDef {
@@ -122,6 +141,11 @@ export interface Step {
   table?: StepTable;
   /** synthetic log lines */
   log?: string[];
+  logTitle?: string;
+  /** the code that runs at this step */
+  code?: CodeRef;
+  /** a point worth stopping on */
+  callout?: string;
   /** id of the rule that decided this step (highlighted in the rule editor) */
   hit?: string;
 }
@@ -213,6 +237,8 @@ export interface Pack {
   socFrom: number;
   whyTitle: string;
   zoneInfo?: (zone: string, level: Level, cfg: NetCfg) => ZoneInfo | undefined;
+  /** sample project; when present, a code panel is shown beside the map */
+  files?: CodeFile[];
 }
 
 export interface LevelDef {

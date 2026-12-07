@@ -238,6 +238,12 @@ export function InfoPanel(p: Props) {
             <Sec icon={Radio} title="What is happening">
               {step.what}
             </Sec>
+            {step.callout && (
+              <div className="flex gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 p-2.5 text-[12.5px] leading-relaxed">
+                <Lightbulb size={14} className="mt-0.5 shrink-0 text-amber-500" />
+                <div>{step.callout}</div>
+              </div>
+            )}
             {step.facts && <Facts items={step.facts} />}
             {step.table && <TableView table={step.table} />}
             {step.layers && (
@@ -247,7 +253,7 @@ export function InfoPanel(p: Props) {
               </div>
             )}
             {step.metrics && <Metrics items={step.metrics} />}
-            {step.log && <LogView lines={step.log} />}
+            {step.log && <LogView lines={step.log} title={step.logTitle} />}
             {step.more && (
               <>
                 <button onClick={() => setMore((m) => !m)} className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-accent hover:underline">

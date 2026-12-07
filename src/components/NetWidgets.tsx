@@ -57,10 +57,10 @@ export function TableView({ table }: { table: StepTable }) {
   );
 }
 
-export function LogView({ lines }: { lines: string[] }) {
+export function LogView({ lines, title = 'Log entries (synthetic)' }: { lines: string[]; title?: string }) {
   return (
     <div>
-      <div className="mb-1 text-[10.5px] font-bold uppercase tracking-wider text-mute">Log entries (synthetic)</div>
+      <div className="mb-1 text-[10.5px] font-bold uppercase tracking-wider text-mute">{title}</div>
       <div className="mono space-y-1 overflow-x-auto rounded-lg bg-slate-900 p-2 text-[10px] leading-snug text-slate-200">
         {lines.map((l, i) => (
           <div key={i} className="whitespace-pre-wrap break-all">
