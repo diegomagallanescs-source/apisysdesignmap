@@ -12,19 +12,30 @@ import {
 } from '@xyflow/react';
 import { REQUEST_PACK, validate, variantAt } from './data';
 import { NETWORK_PACK } from './net';
+import { API_PACK } from './apiflow';
+import { ASYNC_START, AsyncView, asyncRun, asyncScenario, type AsyncState } from './async/AsyncView';
+import { ASYNC_SCENARIOS } from './async/scenarios';
+import { STACK_STEPS } from './async/stack';
+import { ClientView } from './client/ClientView';
 import { CAT_COLOR, EMPTY_CFG, type Level, type NetCfg, type NodeState, type Pack } from './data/types';
 import { computeLayout, type Layout } from './lib/layout';
 import { SimCtx, edgeKey, type Sim } from './sim';
 import { FlowEdge, MapNode, Packet, ZoneNode, type CompNode, type FlowEdgeT } from './components/MapParts';
 import { TopBar } from './components/TopBar';
 import { InfoPanel } from './components/InfoPanel';
+import { CodeDock, dockWidth } from './components/CodeDock';
 
-const PACKS: Pack[] = [REQUEST_PACK, NETWORK_PACK];
+const PACKS: Pack[] = [REQUEST_PACK, NETWORK_PACK, API_PACK];
+/** These two have their own screens instead of a map; they follow the map modes in the dropdown. */
+const ASYNC_MODE = PACKS.length;
+const CLIENT_MODE = PACKS.length + 1;
+const MODE_LABELS = [...PACKS.map((p) => p.label), 'Sync vs Async', 'User’s View'];
+const PANEL_SPACE = 396;
 const nodeTypes = { comp: MapNode, zone: ZoneNode };
 const edgeTypes = { flow: FlowEdge };
 const TRAVEL_MS = 1100;
 
-/** Everything a mode remembers while you are in the other one. */
+/** Everything a mode remembers while you are in another one. */
 interface ModeState {
   level: Level;
   scenarioId: string;
@@ -63,7 +74,22 @@ function buildNodes(layout: Layout, clickable: (zone: string) => boolean): Node[
 function Lab() {
   const rf = useReactFlow();
   const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('rl-theme') === 'light' ? 'light' : 'dark'));
-  const [mode, setMode] = useState(0);
+  const [menu, setMenu] = useState(0);
+  const [mode, setMode] = useState(0); // the last map mode shown
+  const isAsync = menu === ASYNC_MODE;
+  const isClient = menu === CLIENT_MODE;
+  // the pretend app keeps its orders and request log while you look at another mode
+  const [clientSeen, setClientSeen] = useState(false);
+  const selectMode = (m: number) => {
+    setMenu(m);
+    if (m < PACKS.length) setMode(m);
+    if (m === CLIENT_MODE) setClientSeen(true);
+  };
+  const [asyncState, setAsyncState] = useState<AsyncState>(ASYNC_START);
+  const patchAsync = useCallback((change: Partial<AsyncState>) => setAsyncState((s) => ({ ...s, ...change })), []);
+  const [dockOpen, setDockOpen] = useState(() => window.innerWidth >= 1100);
+  const dockRef = useRef(dockOpen);
+  dockRef.current = dockOpen;
   const [all, setAll] = useState<ModeState[]>(() => PACKS.map((p) => fresh(p, 1)));
   const [panelOpen, setPanelOpen] = useState(true);
   const panelRef = useRef(panelOpen);
@@ -97,6 +123,14 @@ function Lab() {
   const idx = Math.min(ms.idx, steps.length - 1);
   const step = idx >= 0 ? steps[idx] : undefined;
   const prev = idx > 0 ? steps[idx - 1] : undefined;
+
+  const asyncSc = asyncScenario(asyncState.scenarioId);
+  const simTotal = useMemo(() => asyncRun(asyncSc, asyncState.variant).frames.length, [asyncSc, asyncState.variant]);
+  // two of the Sync vs Async tabs can be stepped through, each with its own position
+  const inStack = asyncState.tab === 'stack';
+  const asyncPlays = inStack || asyncState.tab === 'sim';
+  const asyncTotal = inStack ? STACK_STEPS.length : simTotal;
+  const asyncIdx = Math.min(inStack ? asyncState.stackIdx : asyncState.idx, asyncTotal - 1);
 
   const layout = useMemo(() => computeLayout(level, pack.nodes, pack.zones), [level, pack]);
   const nodeById = useMemo(() => new Map(layout.nodes.map((n) => [n.id, n])), [layout]);
@@ -151,12 +185,15 @@ function Lab() {
     (nodeId: string, zoom: number, tall = false) => {
       const r = layout.rects[nodeId];
       if (!r) return;
-      // keep the active component clear of the info panel, and leave room above it for the packet anatomy
-      const shift = panelRef.current && window.innerWidth > 1000 ? 196 / zoom : 0;
+      // keep the active component clear of the side panels, and leave room above it for the packet anatomy
+      const vw = window.innerWidth;
+      const right = panelRef.current && vw > 1000 ? PANEL_SPACE : 0;
+      const left = pack.files && dockRef.current && vw > 1000 ? dockWidth(vw) + 12 : 0;
+      const shift = (right - left) / 2 / zoom;
       const lift = (tall && zoom >= 1.3 ? 120 : 20) / zoom;
       rf.setCenter(r.x + r.w / 2 + shift, r.y + r.h / 2 - lift, { zoom, duration: TRAVEL_MS });
     },
-    [layout, rf],
+    [layout, pack, rf],
   );
 
   const stepNode = step?.node;
@@ -181,24 +218,39 @@ function Lab() {
       const y = Math.min(...rects.map((r) => r.y));
       const w = Math.max(...rects.map((r) => r.x + r.w)) - x;
       const h = Math.max(...rects.map((r) => r.y + r.h)) - y;
-      // widen the box so the whole map fits in the part of the screen the info panel leaves free
+      // widen the box so the whole map fits in the part of the screen the side panels leave free
       const vw = window.innerWidth;
-      const free = panelRef.current && vw > 1000 ? vw - 410 : vw;
-      rf.fitBounds({ x, y, width: (w * vw) / free, height: h }, { duration: 700, padding: 0.06 });
+      const right = panelRef.current && vw > 1000 ? PANEL_SPACE + 14 : 0;
+      const left = pack.files && dockRef.current && vw > 1000 ? dockWidth(vw) + 26 : 0;
+      const width = (w * vw) / Math.max(vw - right - left, 200);
+      rf.fitBounds({ x: x - (width * left) / vw, y, width, height: h }, { duration: 700, padding: 0.06 });
     }, 80);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout, ms.scenarioId, idx < 0]);
+  }, [layout, ms.scenarioId, idx < 0, menu]);
 
   // ----- actions -----
   const changeLevel = (l: Level) => patch(fresh(pack, l));
-  const changeScenario = (id: string) => patch(fresh(pack, level, id));
+  const changeScenario = (id: string) => (isAsync ? patchAsync({ scenarioId: id, variant: 0, idx: -1 }) : patch(fresh(pack, level, id)));
   const start = () => {
+    if (isAsync) return patchAsync(inStack ? { stackIdx: 0 } : { idx: 0 });
     patch({ selected: null, idx: 0 });
     if (idx === 0) focusStep();
   };
-  const next = useCallback(() => patch((m) => ({ selected: null, idx: Math.min(Math.min(m.idx, steps.length - 1) + 1, steps.length - 1) })), [patch, steps.length]);
-  const back = useCallback(() => patch((m) => ({ selected: null, idx: Math.max(Math.min(m.idx, steps.length - 1) - 1, 0) })), [patch, steps.length]);
+  /** move one step forward or back in whichever mode is showing */
+  const move = useCallback(
+    (by: 1 | -1) => {
+      const clamp = (i: number, total: number) => Math.max(0, Math.min(Math.min(i, total - 1) + by, total - 1));
+      if (isClient) return;
+      if (!isAsync) return patch((m) => ({ selected: null, idx: clamp(m.idx, steps.length) }));
+      if (!asyncPlays) return;
+      const key = inStack ? 'stackIdx' : 'idx';
+      setAsyncState((s) => (by < 0 && s[key] < 0 ? s : { ...s, [key]: clamp(s[key], asyncTotal) }));
+    },
+    [isClient, isAsync, asyncPlays, inStack, asyncTotal, patch, steps.length],
+  );
+  const next = useCallback(() => move(1), [move]);
+  const back = useCallback(() => move(-1), [move]);
   const pickVariant = (id: string, key: string) => patch({ exp: { id, key }, selected: null, idx: 0 });
   const exitExp = () => patch({ exp: null, idx: -1, selected: null });
   const setCfg = (c: NetCfg, restart = false) => patch(restart ? { cfg: c, idx: 0, selected: null } : { cfg: c });
@@ -222,18 +274,27 @@ function Lab() {
     ? pack.experiments.filter((e) => e.node === shownNode.id && e.variants.some((v) => variantAt(e, v, level)))
     : [];
 
+  // the code shown beside the map: the browsed component's file, else the current step's lines
+  const codeTarget = useMemo(
+    () => (selected && shownNode?.file && selected !== step?.node ? { file: shownNode.file } : (step?.code ?? (shownNode?.file ? { file: shownNode.file } : undefined))),
+    [selected, shownNode, step],
+  );
+  const dock = pack.files && dockOpen ? dockWidth(window.innerWidth) + 12 : 0;
+
   return (
     <div className="flex h-full flex-col">
       <TopBar
-        modes={PACKS.map((p) => p.label)}
-        mode={mode}
-        onMode={setMode}
-        levels={pack.levels}
+        modes={MODE_LABELS}
+        mode={menu}
+        onMode={selectMode}
+        levels={isAsync || isClient ? undefined : pack.levels}
         level={level}
-        scenarioId={scenario.id}
-        expLabel={activeExp && activeVariant ? `${activeExp.title} · ${activeVariant.label}` : undefined}
-        idx={idx}
-        total={steps.length}
+        scenarios={isClient ? [] : isAsync ? (asyncState.tab === 'sim' ? ASYNC_SCENARIOS : []) : levelDef.scenarios}
+        scenarioId={isAsync ? asyncSc.id : scenario.id}
+        expLabel={!isAsync && !isClient && activeExp && activeVariant ? `${activeExp.title} · ${activeVariant.label}` : undefined}
+        playback={!isClient && (!isAsync || asyncPlays)}
+        idx={isAsync ? asyncIdx : idx}
+        total={isAsync ? asyncTotal : steps.length}
         theme={theme}
         onLevel={changeLevel}
         onScenario={changeScenario}
@@ -241,74 +302,86 @@ function Lab() {
         onStart={start}
         onPrev={back}
         onNext={next}
-        onFocus={focusStep}
+        onFocus={isAsync || isClient ? undefined : focusStep}
         onTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
       />
-      <div className="relative min-h-0 flex-1">
-        <SimCtx.Provider value={sim}>
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            onNodesChange={onNodesChange}
-            nodeTypes={nodeTypes}
-            edgeTypes={edgeTypes}
-            colorMode={theme}
-            minZoom={0.08}
-            maxZoom={2.8}
-            nodesDraggable={false}
-            nodesConnectable={false}
-            edgesFocusable={false}
-            deleteKeyCode={null}
-            onNodeClick={(_, n) => {
-              if (n.type === 'zone' && !n.data.clickable) return;
-              patch({ selected: n.id });
-              setPanelOpen(true);
-            }}
-            onPaneClick={() => patch({ selected: null })}
-          >
-            <Background variant={BackgroundVariant.Dots} gap={26} size={1.6} color="var(--grid)" />
-            <Controls position="bottom-left" showInteractive={false} />
-            <MiniMap
-              position="bottom-left"
-              style={{ marginLeft: 56, width: 190, height: 120 }}
-              pannable
-              zoomable
-              bgColor="var(--panel)"
-              maskColor="color-mix(in srgb, var(--bg) 70%, transparent)"
-              nodeStrokeWidth={0}
-              nodeColor={(n) => (n.type === 'comp' ? CAT_COLOR[(n as CompNode).data.def.cat] : 'transparent')}
-            />
-            {step && layout.rects[step.node] && <Packet step={step} rect={layout.rects[step.node]} />}
-          </ReactFlow>
-        </SimCtx.Provider>
-        <InfoPanel
-          open={panelOpen}
-          onToggle={() => setPanelOpen((o) => !o)}
-          pack={pack}
-          level={level}
-          levelDef={levelDef}
-          scenario={scenario}
-          step={step}
-          idx={idx}
-          total={steps.length}
-          node={shownNode}
-          zone={zone}
-          browsing={!!selected && selected !== step?.node}
-          experiments={nodeExperiments}
-          hasExperiments={sim.expNodes.size > 0}
-          activeExp={activeExp}
-          activeVariant={activeVariant}
-          cfg={cfg}
-          insight={built.insight}
-          onCfg={setCfg}
-          onResetCfg={() => patch({ cfg: scenario.cfg?.() ?? EMPTY_CFG })}
-          onVariant={pickVariant}
-          onExitExp={exitExp}
-          onStart={start}
-          onNext={next}
-          onClearSelection={() => patch({ selected: null })}
-        />
-      </div>
+      {clientSeen && (
+        <div className={isClient ? 'min-h-0 flex-1' : 'hidden'}>
+          <ClientView />
+        </div>
+      )}
+      {isClient ? null : isAsync ? (
+        <div className="min-h-0 flex-1">
+          <AsyncView state={asyncState} onChange={patchAsync} onStart={start} onNext={next} />
+        </div>
+      ) : (
+        <div className="relative min-h-0 flex-1">
+          <SimCtx.Provider value={sim}>
+            <ReactFlow
+              nodes={nodes}
+              edges={edges}
+              onNodesChange={onNodesChange}
+              nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
+              colorMode={theme}
+              minZoom={0.08}
+              maxZoom={2.8}
+              nodesDraggable={false}
+              nodesConnectable={false}
+              edgesFocusable={false}
+              deleteKeyCode={null}
+              onNodeClick={(_, n) => {
+                if (n.type === 'zone' && !n.data.clickable) return;
+                patch({ selected: n.id });
+                setPanelOpen(true);
+              }}
+              onPaneClick={() => patch({ selected: null })}
+            >
+              <Background variant={BackgroundVariant.Dots} gap={26} size={1.6} color="var(--grid)" />
+              <Controls position="bottom-left" showInteractive={false} style={{ marginLeft: 15 + dock }} />
+              <MiniMap
+                position="bottom-left"
+                style={{ marginLeft: 56 + dock, width: 190, height: 120, display: dock ? 'none' : undefined }}
+                pannable
+                zoomable
+                bgColor="var(--panel)"
+                maskColor="color-mix(in srgb, var(--bg) 70%, transparent)"
+                nodeStrokeWidth={0}
+                nodeColor={(n) => (n.type === 'comp' ? CAT_COLOR[(n as CompNode).data.def.cat] : 'transparent')}
+              />
+              {step && layout.rects[step.node] && <Packet step={step} rect={layout.rects[step.node]} />}
+            </ReactFlow>
+          </SimCtx.Provider>
+          <InfoPanel
+            open={panelOpen}
+            onToggle={() => setPanelOpen((o) => !o)}
+            pack={pack}
+            level={level}
+            levelDef={levelDef}
+            scenario={scenario}
+            step={step}
+            idx={idx}
+            total={steps.length}
+            node={shownNode}
+            zone={zone}
+            browsing={!!selected && selected !== step?.node}
+            experiments={nodeExperiments}
+            hasExperiments={sim.expNodes.size > 0}
+            activeExp={activeExp}
+            activeVariant={activeVariant}
+            cfg={cfg}
+            insight={built.insight}
+            onCfg={setCfg}
+            onResetCfg={() => patch({ cfg: scenario.cfg?.() ?? EMPTY_CFG })}
+            onVariant={pickVariant}
+            onExitExp={exitExp}
+            onStart={start}
+            onNext={next}
+            onClearSelection={() => patch({ selected: null })}
+          />
+          {pack.files && <CodeDock files={pack.files} target={codeTarget} open={dockOpen} width={dockWidth(window.innerWidth)} onToggle={() => setDockOpen((o) => !o)} />}
+        </div>
+      )}
     </div>
   );
 }
