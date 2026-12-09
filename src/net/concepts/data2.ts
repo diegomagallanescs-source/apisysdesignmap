@@ -1,5 +1,5 @@
-import { dg } from './diagram';
-import type { Concept } from './types';
+import { dg } from '../../concepts/diagram';
+import type { Concept } from '../../concepts/types';
 
 /** Names, protection, and the machines in the middle. */
 export const CONCEPTS_2: Concept[] = [

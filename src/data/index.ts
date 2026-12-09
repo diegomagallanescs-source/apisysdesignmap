@@ -27,6 +27,7 @@ export const REQUEST_PACK: Pack = {
   levels: LEVELS,
   experiments: EXPERIMENTS,
   socFrom: 4,
+  primer: true,
   whyTitle: 'Why it is necessary',
 };
 

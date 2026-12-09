@@ -17,7 +17,10 @@ import { ASYNC_START, AsyncView, asyncRun, asyncScenario, type AsyncState } from
 import { ASYNC_SCENARIOS } from './async/scenarios';
 import { STACK_STEPS } from './async/stack';
 import { ClientView } from './client/ClientView';
-import { ConceptExplorer } from './net/concepts/ConceptExplorer';
+import { ConceptExplorer } from './concepts/ConceptExplorer';
+import { NET_PRIMER } from './net/concepts';
+import { REQ_PRIMER } from './req';
+import type { Primer } from './concepts/types';
 import { CAT_COLOR, EMPTY_CFG, type Level, type NetCfg, type NodeState, type Pack } from './data/types';
 import { computeLayout, type Layout } from './lib/layout';
 import { SimCtx, edgeKey, type Sim } from './sim';
@@ -31,6 +34,11 @@ const PACKS: Pack[] = [REQUEST_PACK, NETWORK_PACK, API_PACK];
 const ASYNC_MODE = PACKS.length;
 const CLIENT_MODE = PACKS.length + 1;
 const MODE_LABELS = [...PACKS.map((p) => p.label), 'Sync vs Async', 'User’s View'];
+/** each pack's Level 0 concept explorer, and the concept first shown */
+const PRIMERS: Record<string, { data: Primer; first: string }> = {
+  request: { data: REQ_PRIMER, first: 'client-server' },
+  network: { data: NET_PRIMER, first: 'ip' },
+};
 const PANEL_SPACE = 396;
 const nodeTypes = { comp: MapNode, zone: ZoneNode };
 const edgeTypes = { flow: FlowEdge };
@@ -78,11 +86,11 @@ function Lab() {
   const [menu, setMenu] = useState(0);
   const [mode, setMode] = useState(0); // the last map mode shown
   // Level 0 of a pack that has one: the concept explorer instead of the map
-  const [primer, setPrimer] = useState(true);
-  const [conceptId, setConceptId] = useState('ip');
+  const [primerOn, setPrimerOn] = useState<Record<string, boolean>>({ request: true, network: true });
+  const [conceptIds, setConceptIds] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(PRIMERS).map(([k, v]) => [k, v.first])));
   const isAsync = menu === ASYNC_MODE;
   const isClient = menu === CLIENT_MODE;
-  const isPrimer = menu < PACKS.length && !!PACKS[menu].primer && primer;
+  const isPrimer = menu < PACKS.length && !!PACKS[menu].primer && !!primerOn[PACKS[menu].id];
   // the pretend app keeps its orders and request log while you look at another mode
   const [clientSeen, setClientSeen] = useState(false);
   const selectMode = (m: number) => {
@@ -236,11 +244,11 @@ function Lab() {
 
   // ----- actions -----
   const changeLevel = (l: Level) => {
-    setPrimer(false);
+    setPrimerOn((p) => ({ ...p, [pack.id]: false }));
     patch(fresh(pack, l));
   };
   const openScenario = (l: Level, id: string) => {
-    setPrimer(false);
+    setPrimerOn((p) => ({ ...p, [pack.id]: false }));
     patch(fresh(pack, l, id));
   };
   const changeScenario = (id: string) => (isAsync ? patchAsync({ scenarioId: id, variant: 0, idx: -1 }) : patch(fresh(pack, level, id)));
@@ -305,7 +313,7 @@ function Lab() {
         scenarioId={isAsync ? asyncSc.id : scenario.id}
         expLabel={!isAsync && !isClient && activeExp && activeVariant ? `${activeExp.title} · ${activeVariant.label}` : undefined}
         playback={!isClient && !isPrimer && (!isAsync || asyncPlays)}
-        primer={isPrimer || (!isAsync && !isClient && pack.primer) ? { active: isPrimer, onPick: () => setPrimer(true) } : undefined}
+        primer={isPrimer || (!isAsync && !isClient && pack.primer) ? { active: isPrimer, onPick: () => setPrimerOn((p) => ({ ...p, [pack.id]: true })) } : undefined}
         idx={isAsync ? asyncIdx : idx}
         total={isAsync ? asyncTotal : steps.length}
         theme={theme}
@@ -326,8 +334,9 @@ function Lab() {
       {isClient ? null : isPrimer ? (
         <div className="min-h-0 flex-1">
           <ConceptExplorer
-            selected={conceptId}
-            onSelect={setConceptId}
+            primer={PRIMERS[pack.id].data}
+            selected={conceptIds[pack.id]}
+            onSelect={(id) => setConceptIds((c) => ({ ...c, [pack.id]: id }))}
             onOpenScenario={openScenario}
             scenarioName={(l, id) => pack.levels[l - 1]?.scenarios.find((s) => s.id === id)?.name ?? id}
           />

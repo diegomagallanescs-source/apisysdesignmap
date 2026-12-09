@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
-import { ICONS, type IconName } from '../../data/icons';
-import { CAT_COLOR, type Cat } from '../../data/types';
+import { ICONS, type IconName } from '../data/icons';
+import { CAT_COLOR, type Cat } from '../data/types';
 
 /** Grid size of the concept diagrams (SVG units). */
-const CW = 158;
+const CW = 172;
 const RH = 100;
-const W = 116;
+const W = 140;
 const H = 64;
 const PX = 26;
 const PY = 38;
@@ -128,6 +128,12 @@ function edge(n: DNode, toward: { x: number; y: number }, gap = 5) {
 const TONE: Record<PacketTone, string> = { req: '#3b82f6', res: '#10b981', bad: '#ef4444', enc: '#22c55e' };
 const LINK_COLOR = { solid: 'var(--mute)', dashed: 'var(--mute)', bad: '#ef4444', enc: '#10b981' } as const;
 
+/** squeeze a long string into the node instead of letting it spill out of it */
+const fit = (text: string, perChar: number) => {
+  const max = W - 12;
+  return text.length * perChar > max ? { textLength: max, lengthAdjust: 'spacingAndGlyphs' as const } : {};
+};
+
 const reduced = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 export function size(d: Diagram) {
@@ -215,11 +221,11 @@ export function DiagramView({ d, onGo, uid }: { d: Diagram; onGo?: (id: string) 
             <rect width={W} height={H} rx={13} fill="var(--node)" stroke={color} strokeWidth={n.state ? 2.5 : 1.6} strokeDasharray={n.ghost ? '5 4' : undefined} />
             <circle cx={W / 2} cy={21} r={13} fill={color} fillOpacity={0.15} />
             <Icon x={W / 2 - 9} y={12} width={18} height={18} color={color} strokeWidth={1.9} />
-            <text x={W / 2} y={46} textAnchor="middle" fontSize={11.5} fontWeight={650} fill="var(--ink)">
+            <text x={W / 2} y={46} textAnchor="middle" fontSize={11.5} fontWeight={650} fill="var(--ink)" {...fit(n.label, 6.3)}>
               {n.label}
             </text>
             {n.sub && (
-              <text x={W / 2} y={58} textAnchor="middle" fontSize={9.5} fill="var(--mute)">
+              <text x={W / 2} y={58} textAnchor="middle" fontSize={9.5} fill="var(--mute)" {...fit(n.sub, 4.5)}>
                 {n.sub}
               </text>
             )}
