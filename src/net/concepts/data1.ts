@@ -1,5 +1,5 @@
-import { dg } from './diagram';
-import type { Concept } from './types';
+import { dg } from '../../concepts/diagram';
+import type { Concept } from '../../concepts/types';
 
 /** Addresses, and moving data around a local network. */
 export const CONCEPTS_1: Concept[] = [
