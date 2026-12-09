@@ -13,6 +13,7 @@ export const NETWORK_PACK: Pack = {
   levels: [NET_LEVEL_1, NET_LEVEL_2, NET_LEVEL_3],
   experiments: [],
   socFrom: 3,
+  primer: true,
   whyTitle: 'What it is and when it is used',
   zoneInfo,
 };

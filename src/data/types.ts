@@ -235,6 +235,8 @@ export interface Pack {
   experiments: Experiment[];
   /** level from which SOC notes are shown */
   socFrom: number;
+  /** has a Level 0: a concept explorer shown before Level 1 */
+  primer?: boolean;
   whyTitle: string;
   zoneInfo?: (zone: string, level: Level, cfg: NetCfg) => ZoneInfo | undefined;
   /** sample project; when present, a code panel is shown beside the map */

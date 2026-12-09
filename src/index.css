@@ -709,3 +709,18 @@ body {
     transform: rotate(360deg);
   }
 }
+
+/* ---------- Level 0: concept explorer diagrams ---------- */
+.cx-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 0 auto;
+  font-family: inherit;
+}
+.cx-node.linked {
+  cursor: pointer;
+}
+.cx-node.linked:hover rect {
+  stroke-width: 2.6;
+}
