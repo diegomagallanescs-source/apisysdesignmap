@@ -1,34 +1,35 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowRight, BookOpen, Cloud, Lightbulb, Search, ShieldCheck, Sparkles } from 'lucide-react';
-import { CONCEPTS, CONCEPT_BY_ID, GROUPS, type Concept } from '.';
 import { DiagramView } from './diagram';
-import type { Level } from '../../data/types';
+import type { Concept, Group, Primer } from './types';
+import type { Level } from '../data/types';
 
 const h = 'text-[10.5px] font-bold uppercase tracking-wider text-mute';
 const card = 'rounded-2xl border border-line bg-panel p-4';
 
-/** every concept's id, name and aliases, lower-cased, for search */
-const HAYSTACK = new Map(CONCEPTS.map((c) => [c.id, [c.name, c.tagline, ...(c.aka ?? [])].join(' ').toLowerCase()]));
-
 export function ConceptExplorer({
+  primer,
   selected,
   onSelect,
   onOpenScenario,
   scenarioName,
 }: {
+  primer: Primer;
   selected: string;
   onSelect: (id: string) => void;
   onOpenScenario: (level: Level, id: string) => void;
   scenarioName: (level: Level, id: string) => string;
 }) {
+  const { concepts: CONCEPTS, groups: GROUPS } = primer;
   const [query, setQuery] = useState('');
   const main = useRef<HTMLDivElement>(null);
-  const concept = CONCEPT_BY_ID.get(selected) ?? CONCEPTS[0];
+  const byId = useMemo(() => new Map(CONCEPTS.map((c) => [c.id, c])), [CONCEPTS]);
+  const concept = byId.get(selected) ?? CONCEPTS[0];
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? CONCEPTS.filter((c) => HAYSTACK.get(c.id)!.includes(q)) : CONCEPTS;
-  }, [query]);
+    return q ? CONCEPTS.filter((c) => [c.name, c.tagline, ...(c.aka ?? [])].join(' ').toLowerCase().includes(q)) : CONCEPTS;
+  }, [query, CONCEPTS]);
 
   useEffect(() => {
     main.current?.scrollTo({ top: 0 });
@@ -43,7 +44,7 @@ export function ConceptExplorer({
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search: VPN, DNS, WAF, subnet…"
+              placeholder={primer.placeholder}
               aria-label="Search concepts"
               className="h-9 w-full rounded-lg border border-line bg-soft pl-8 pr-2 text-[13px] text-ink outline-none placeholder:text-mute focus:border-accent"
             />
@@ -80,7 +81,7 @@ export function ConceptExplorer({
       </aside>
 
       <div ref={main} className="min-w-0 flex-1 overflow-y-auto">
-        <Page key={concept.id} c={concept} onSelect={onSelect} onOpenScenario={onOpenScenario} scenarioName={scenarioName} />
+        <Page key={concept.id} c={concept} groups={GROUPS} byId={byId} onSelect={onSelect} onOpenScenario={onOpenScenario} scenarioName={scenarioName} />
       </div>
     </div>
   );
@@ -88,16 +89,20 @@ export function ConceptExplorer({
 
 function Page({
   c,
+  groups,
+  byId,
   onSelect,
   onOpenScenario,
   scenarioName,
 }: {
   c: Concept;
+  groups: Group[];
+  byId: Map<string, Concept>;
   onSelect: (id: string) => void;
   onOpenScenario: (level: Level, id: string) => void;
   scenarioName: (level: Level, id: string) => string;
 }) {
-  const group = GROUPS.find((g) => g.id === c.group)!;
+  const group = groups.find((g) => g.id === c.group)!;
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-4 p-6">
       <header>
@@ -221,7 +226,7 @@ function Page({
         <div className={`${h} mb-2`}>Connects to</div>
         <div className="flex flex-wrap gap-2">
           {c.related.map((id) => {
-            const r = CONCEPT_BY_ID.get(id);
+            const r = byId.get(id);
             return (
               r && (
                 <button

@@ -1,5 +1,5 @@
-import { dg } from './diagram';
-import type { Concept } from './types';
+import { dg } from '../../concepts/diagram';
+import type { Concept } from '../../concepts/types';
 
 /** Private connections and cloud building blocks. */
 export const CONCEPTS_3: Concept[] = [
