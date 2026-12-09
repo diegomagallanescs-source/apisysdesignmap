@@ -17,6 +17,7 @@ import { ASYNC_START, AsyncView, asyncRun, asyncScenario, type AsyncState } from
 import { ASYNC_SCENARIOS } from './async/scenarios';
 import { STACK_STEPS } from './async/stack';
 import { ClientView } from './client/ClientView';
+import { ConceptExplorer } from './net/concepts/ConceptExplorer';
 import { CAT_COLOR, EMPTY_CFG, type Level, type NetCfg, type NodeState, type Pack } from './data/types';
 import { computeLayout, type Layout } from './lib/layout';
 import { SimCtx, edgeKey, type Sim } from './sim';
@@ -76,8 +77,12 @@ function Lab() {
   const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('rl-theme') === 'light' ? 'light' : 'dark'));
   const [menu, setMenu] = useState(0);
   const [mode, setMode] = useState(0); // the last map mode shown
+  // Level 0 of a pack that has one: the concept explorer instead of the map
+  const [primer, setPrimer] = useState(true);
+  const [conceptId, setConceptId] = useState('ip');
   const isAsync = menu === ASYNC_MODE;
   const isClient = menu === CLIENT_MODE;
+  const isPrimer = menu < PACKS.length && !!PACKS[menu].primer && primer;
   // the pretend app keeps its orders and request log while you look at another mode
   const [clientSeen, setClientSeen] = useState(false);
   const selectMode = (m: number) => {
@@ -230,7 +235,14 @@ function Lab() {
   }, [layout, ms.scenarioId, idx < 0, menu]);
 
   // ----- actions -----
-  const changeLevel = (l: Level) => patch(fresh(pack, l));
+  const changeLevel = (l: Level) => {
+    setPrimer(false);
+    patch(fresh(pack, l));
+  };
+  const openScenario = (l: Level, id: string) => {
+    setPrimer(false);
+    patch(fresh(pack, l, id));
+  };
   const changeScenario = (id: string) => (isAsync ? patchAsync({ scenarioId: id, variant: 0, idx: -1 }) : patch(fresh(pack, level, id)));
   const start = () => {
     if (isAsync) return patchAsync(inStack ? { stackIdx: 0 } : { idx: 0 });
@@ -241,13 +253,13 @@ function Lab() {
   const move = useCallback(
     (by: 1 | -1) => {
       const clamp = (i: number, total: number) => Math.max(0, Math.min(Math.min(i, total - 1) + by, total - 1));
-      if (isClient) return;
+      if (isClient || isPrimer) return;
       if (!isAsync) return patch((m) => ({ selected: null, idx: clamp(m.idx, steps.length) }));
       if (!asyncPlays) return;
       const key = inStack ? 'stackIdx' : 'idx';
       setAsyncState((s) => (by < 0 && s[key] < 0 ? s : { ...s, [key]: clamp(s[key], asyncTotal) }));
     },
-    [isClient, isAsync, asyncPlays, inStack, asyncTotal, patch, steps.length],
+    [isClient, isPrimer, isAsync, asyncPlays, inStack, asyncTotal, patch, steps.length],
   );
   const next = useCallback(() => move(1), [move]);
   const back = useCallback(() => move(-1), [move]);
@@ -289,10 +301,11 @@ function Lab() {
         onMode={selectMode}
         levels={isAsync || isClient ? undefined : pack.levels}
         level={level}
-        scenarios={isClient ? [] : isAsync ? (asyncState.tab === 'sim' ? ASYNC_SCENARIOS : []) : levelDef.scenarios}
+        scenarios={isClient || isPrimer ? [] : isAsync ? (asyncState.tab === 'sim' ? ASYNC_SCENARIOS : []) : levelDef.scenarios}
         scenarioId={isAsync ? asyncSc.id : scenario.id}
         expLabel={!isAsync && !isClient && activeExp && activeVariant ? `${activeExp.title} · ${activeVariant.label}` : undefined}
-        playback={!isClient && (!isAsync || asyncPlays)}
+        playback={!isClient && !isPrimer && (!isAsync || asyncPlays)}
+        primer={isPrimer || (!isAsync && !isClient && pack.primer) ? { active: isPrimer, onPick: () => setPrimer(true) } : undefined}
         idx={isAsync ? asyncIdx : idx}
         total={isAsync ? asyncTotal : steps.length}
         theme={theme}
@@ -310,7 +323,16 @@ function Lab() {
           <ClientView />
         </div>
       )}
-      {isClient ? null : isAsync ? (
+      {isClient ? null : isPrimer ? (
+        <div className="min-h-0 flex-1">
+          <ConceptExplorer
+            selected={conceptId}
+            onSelect={setConceptId}
+            onOpenScenario={openScenario}
+            scenarioName={(l, id) => pack.levels[l - 1]?.scenarios.find((s) => s.id === id)?.name ?? id}
+          />
+        </div>
+      ) : isAsync ? (
         <div className="min-h-0 flex-1">
           <AsyncView state={asyncState} onChange={patchAsync} onStart={start} onNext={next} />
         </div>

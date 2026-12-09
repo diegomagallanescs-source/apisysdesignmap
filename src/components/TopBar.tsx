@@ -23,6 +23,8 @@ interface Props {
   onPrev: () => void;
   onNext: () => void;
   onFocus?: () => void;
+  /** a pack's Level 0 (concept primer) */
+  primer?: { active: boolean; onPick: () => void };
   onTheme: () => void;
 }
 
@@ -59,16 +61,25 @@ export function TopBar(p: Props) {
         ))}
       </select>
 
-      {p.levels && def && (
+      {p.levels && (def || p.primer?.active) && (
         <div className="flex items-center gap-2">
           <div className="flex rounded-lg border border-line bg-soft p-0.5">
+            {p.primer && (
+              <button
+                title="Level 0 — Concepts: what is each thing?"
+                onClick={p.primer.onPick}
+                className={`h-8 w-9 rounded-md text-[13px] font-semibold transition ${p.primer.active ? 'bg-accent text-white shadow' : 'text-mute hover:text-ink'}`}
+              >
+                0
+              </button>
+            )}
             {p.levels.map((l) => (
               <button
                 key={l.level}
                 title={`Level ${l.level} — ${l.name}`}
                 onClick={() => p.onLevel(l.level)}
                 className={`h-8 w-9 rounded-md text-[13px] font-semibold transition ${
-                  l.level === p.level ? 'bg-accent text-white shadow' : 'text-mute hover:text-ink'
+                  !p.primer?.active && l.level === p.level ? 'bg-accent text-white shadow' : 'text-mute hover:text-ink'
                 }`}
               >
                 {l.level}
@@ -76,8 +87,8 @@ export function TopBar(p: Props) {
             ))}
           </div>
           <div className="hidden leading-tight 2xl:block">
-            <div className="text-[12px] font-semibold">{def.name}</div>
-            <div className="text-[11px] text-mute">{def.question}</div>
+            <div className="text-[12px] font-semibold">{p.primer?.active ? 'Concepts' : def?.name}</div>
+            <div className="text-[11px] text-mute">{p.primer?.active ? 'What is each thing, and what does it do?' : def?.question}</div>
           </div>
         </div>
       )}
