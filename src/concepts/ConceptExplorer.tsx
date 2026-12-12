@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, ArrowRight, BookOpen, Cloud, Lightbulb, Search, ShieldCheck, Sparkles } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BookOpen, Cloud, Code2, Lightbulb, Search, ShieldCheck, Sparkles } from 'lucide-react';
 import { DiagramView } from './diagram';
+import { Code } from '../components/Code';
 import type { Concept, Group, Primer } from './types';
 import type { Level } from '../data/types';
 
@@ -130,6 +131,23 @@ function Page({
           </ol>
         )}
       </section>
+
+      {c.code && (
+        <section className={card}>
+          <div className={`${h} mb-2 flex items-center gap-1.5`}>
+            <Code2 size={13} /> In the code
+          </div>
+          <div className="flex flex-col gap-3">
+            {c.code.map((b) => (
+              <div key={b.title}>
+                <div className="mb-1 text-[12.5px] font-semibold">{b.title}</div>
+                <Code source={b.source} className="max-h-[560px] rounded-lg border border-line" />
+                {b.note && <p className="mt-1.5 text-[13px] leading-relaxed text-mute">{b.note}</p>}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {c.compare && (
         <section className={card}>

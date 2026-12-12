@@ -19,6 +19,7 @@ import { STACK_STEPS } from './async/stack';
 import { ClientView } from './client/ClientView';
 import { ConceptExplorer } from './concepts/ConceptExplorer';
 import { NET_PRIMER } from './net/concepts';
+import { API_PRIMER } from './apiflow/concepts';
 import { REQ_PRIMER } from './req';
 import type { Primer } from './concepts/types';
 import { CAT_COLOR, EMPTY_CFG, type Level, type NetCfg, type NodeState, type Pack } from './data/types';
@@ -38,6 +39,7 @@ const MODE_LABELS = [...PACKS.map((p) => p.label), 'Sync vs Async', 'User’s Vi
 const PRIMERS: Record<string, { data: Primer; first: string }> = {
   request: { data: REQ_PRIMER, first: 'client-server' },
   network: { data: NET_PRIMER, first: 'ip' },
+  api: { data: API_PRIMER, first: 'big-picture' },
 };
 const PANEL_SPACE = 396;
 const nodeTypes = { comp: MapNode, zone: ZoneNode };
@@ -86,7 +88,7 @@ function Lab() {
   const [menu, setMenu] = useState(0);
   const [mode, setMode] = useState(0); // the last map mode shown
   // Level 0 of a pack that has one: the concept explorer instead of the map
-  const [primerOn, setPrimerOn] = useState<Record<string, boolean>>({ request: true, network: true });
+  const [primerOn, setPrimerOn] = useState<Record<string, boolean>>({ request: true, network: true, api: true });
   const [conceptIds, setConceptIds] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(PRIMERS).map(([k, v]) => [k, v.first])));
   const isAsync = menu === ASYNC_MODE;
   const isClient = menu === CLIENT_MODE;

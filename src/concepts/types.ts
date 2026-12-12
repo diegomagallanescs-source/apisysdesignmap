@@ -19,6 +19,8 @@ export interface Concept {
   /** the diagram and the numbered story that goes with it */
   diagram: Diagram;
   steps?: string[];
+  /** real source code that shows the idea, with a short caption for each block */
+  code?: { title: string; source: string; note?: string }[];
   /** a picture of life with and without it */
   compare?: { title: string; without: Diagram; with: Diagram; withoutNote: string; withNote: string };
   why: string;
