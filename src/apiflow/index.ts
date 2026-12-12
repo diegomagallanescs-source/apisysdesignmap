@@ -11,6 +11,7 @@ export const API_PACK: Pack = {
   levels: API_LEVELS,
   experiments: [],
   socFrom: 9,
+  primer: true,
   whyTitle: 'What it does',
   files: API_FILES,
 };
