@@ -14,6 +14,7 @@ import { REQUEST_PACK, validate, variantAt } from './data';
 import { NETWORK_PACK } from './net';
 import { API_PACK } from './apiflow';
 import { AI_PACK } from './ai';
+import { DB_PACK } from './dbflow';
 import { ASYNC_START, AsyncView, asyncRun, asyncScenario, type AsyncState } from './async/AsyncView';
 import { ASYNC_SCENARIOS } from './async/scenarios';
 import { STACK_STEPS } from './async/stack';
@@ -22,6 +23,7 @@ import { ConceptExplorer } from './concepts/ConceptExplorer';
 import { NET_PRIMER } from './net/concepts';
 import { API_PRIMER } from './apiflow/concepts';
 import { AI_PRIMER } from './ai/concepts';
+import { DB_PRIMER } from './dbflow/concepts';
 import { REQ_PRIMER } from './req';
 import type { Primer } from './concepts/types';
 import { CAT_COLOR, EMPTY_CFG, type Level, type NetCfg, type NodeState, type Pack } from './data/types';
@@ -32,7 +34,7 @@ import { TopBar } from './components/TopBar';
 import { InfoPanel } from './components/InfoPanel';
 import { CodeDock, dockWidth } from './components/CodeDock';
 
-const PACKS: Pack[] = [REQUEST_PACK, NETWORK_PACK, API_PACK, AI_PACK];
+const PACKS: Pack[] = [REQUEST_PACK, NETWORK_PACK, API_PACK, AI_PACK, DB_PACK];
 /** These two have their own screens instead of a map; they follow the map modes in the dropdown. */
 const ASYNC_MODE = PACKS.length;
 const CLIENT_MODE = PACKS.length + 1;
@@ -43,6 +45,7 @@ const PRIMERS: Record<string, { data: Primer; first: string }> = {
   network: { data: NET_PRIMER, first: 'ip' },
   api: { data: API_PRIMER, first: 'big-picture' },
   ai: { data: AI_PRIMER, first: 'ai-ml' },
+  db: { data: DB_PRIMER, first: 'structured-data' },
 };
 const PANEL_SPACE = 396;
 const nodeTypes = { comp: MapNode, zone: ZoneNode };

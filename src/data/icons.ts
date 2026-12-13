@@ -1,5 +1,10 @@
 import {
   Activity,
+  Archive,
+  Code2,
+  Flame,
+  Image as ImageIcon,
+  Table2,
   ArrowLeftRight,
   Bell,
   BookOpen,
@@ -126,6 +131,11 @@ export const ICONS = {
   workflow: Workflow,
   wrench: Wrench,
   zap: Zap,
+  archive: Archive,
+  code: Code2,
+  flame: Flame,
+  image: ImageIcon,
+  table: Table2,
 };
 
 export type IconName = keyof typeof ICONS;
